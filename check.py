@@ -14,7 +14,7 @@ SEEN_FILE = "seen.json"
 # ---- Filters: edit these ----------------------------------------------
 # Category must contain one of these (e.g. "Software", "AI/ML", "Quant",
 # "Hardware", "Product"). Empty list = all categories.
-CATEGORIES = ["Software"]
+CATEGORIES = []
 # Only roles with at least one U.S. (or plain "Remote") location.
 US_ONLY = True
 # Only roles open to undergrads. Roles that list no degree are kept,
