@@ -1,6 +1,7 @@
 """Post new Simplify internship listings to a Discord channel."""
 import json
 import os
+import re
 import time
 import urllib.request
 
@@ -13,13 +14,51 @@ SEEN_FILE = "seen.json"
 # ---- Filters: edit these ----------------------------------------------
 # Category must contain one of these (e.g. "Software", "AI/ML", "Quant",
 # "Hardware", "Product"). Empty list = all categories.
-CATEGORIES = ["Software", "AI/ML"]
+CATEGORIES = ["Software"]
+# Only roles with at least one U.S. (or plain "Remote") location.
+US_ONLY = True
+# Only roles open to undergrads. Roles that list no degree are kept,
+# since many undergrad postings leave it blank.
+UNDERGRAD_ONLY = True
 # A location must contain one of these (e.g. "CA", "Remote", "New York").
 # Empty list = anywhere.
 LOCATIONS = []
 # Skip roles that require U.S. citizenship.
 SKIP_CITIZENSHIP_REQUIRED = False
 # -----------------------------------------------------------------------
+
+STATES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+    "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "FL": "Florida", "GA": "Georgia",
+    "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa",
+    "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi",
+    "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire",
+    "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina",
+    "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania",
+    "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee",
+    "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington",
+    "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming", "DC": "District of Columbia",
+    "PR": "Puerto Rico",
+}
+US_NAMES = {
+    "nyc", "sf", "la", "south sf", "united states", "usa", "us",
+    "remote", "remote in usa", "remote in us",
+} | {name.lower() for name in STATES.values()}
+
+
+def is_us(loc):
+    loc = loc.strip()
+    m = re.search(r",\s*([A-Z]{2})$", loc)  # "Austin, TX" (but not "London, UK")
+    if m:
+        return m.group(1) in STATES
+    low = loc.lower()
+    return low in US_NAMES or low.endswith(("united states", "usa"))
+
+
+def undergrad_ok(job):
+    degrees = job.get("degrees") or []
+    return not degrees or any(d in ("Bachelor's", "Associate's") for d in degrees)
 
 WEBHOOK = os.environ.get("DISCORD_WEBHOOK", "")
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
@@ -31,6 +70,10 @@ def wanted(job):
     if not (job.get("active") and job.get("is_visible", True)):
         return False
     if CATEGORIES and not any(c.lower() in (job.get("category") or "").lower() for c in CATEGORIES):
+        return False
+    if US_ONLY and not any(is_us(l) for l in job.get("locations") or []):
+        return False
+    if UNDERGRAD_ONLY and not undergrad_ok(job):
         return False
     locs = " | ".join(job.get("locations") or []).lower()
     if LOCATIONS and not any(l.lower() in locs for l in LOCATIONS):
