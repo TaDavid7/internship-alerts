@@ -2,7 +2,7 @@ name: Internship alerts
 
 on:
   schedule:
-    - cron: "*/10 * * * *"  # every 10 minutes (GitHub may run it a bit late)
+    - cron: "7-59/10 * * * *"  # every 10 min, offset from :00 when GitHub is busiest
   workflow_dispatch:         # lets you run it by hand from the Actions tab
 
 permissions:
@@ -16,9 +16,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
