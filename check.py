@@ -1,4 +1,4 @@
-"""Post new Simplify internship listings to a Discord channel."""
+"""Send new Simplify internship listings to a Google Sheet (newest on top) and/or Discord."""
 import json
 import os
 import re
@@ -61,6 +61,8 @@ def undergrad_ok(job):
     return not degrees or any(d in ("Bachelor's", "Associate's") for d in degrees)
 
 WEBHOOK = os.environ.get("DISCORD_WEBHOOK", "")
+# URL of the Google Apps Script web app attached to your sheet (see sheet.gs).
+SHEET_WEBHOOK = os.environ.get("SHEET_WEBHOOK", "")
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
 # Discord blocks Python's default user agent, so set our own.
 HEADERS = {"User-Agent": "internship-alerts/1.0", "Content-Type": "application/json"}
@@ -107,7 +109,36 @@ def post(text):
                 raise
 
 
+def to_sheet(jobs):
+    """Send rows to the Apps Script web app, which inserts them under the header."""
+    if not SHEET_WEBHOOK or not jobs:
+        return
+    rows = []
+    for j in sorted(jobs, key=lambda j: j.get("date_posted", 0), reverse=True):  # newest first
+        posted = time.strftime("%Y-%m-%d", time.gmtime(j["date_posted"])) if j.get("date_posted") else ""
+        rows.append([
+            posted,
+            j.get("company_name", ""),
+            j.get("title", ""),
+            ", ".join(j.get("locations") or []),
+            j.get("category") or "",
+            j.get("sponsorship") or "",
+            j.get("url", ""),
+        ])
+    if DRY_RUN:
+        print("Sheet rows:", json.dumps(rows, indent=1))
+        return
+    body = json.dumps({"rows": rows}).encode()
+    req = urllib.request.Request(SHEET_WEBHOOK, data=body, headers=HEADERS, method="POST")
+    # Apps Script answers with a redirect; urllib follows it and reads the result.
+    resp = urllib.request.urlopen(req, timeout=60).read().decode()
+    if '"ok":true' not in resp.replace(" ", ""):
+        raise RuntimeError(f"Sheet update failed: {resp[:300]}")
+
+
 def send(lines):
+    if not WEBHOOK and not DRY_RUN:
+        return  # Discord is optional
     # Discord messages max out at 2000 characters, so batch lines into chunks.
     chunk = ""
     for line in lines:
@@ -133,6 +164,7 @@ def main():
         # Don't flood the channel with every existing listing on the first run.
         send([f"Internship alerts are on. Tracking {len(jobs)} listings; you'll get new ones here."])
     elif hits:
+        to_sheet(hits)
         send([f"🆕 **{len(hits)} new internship(s)**"] + [fmt(j) for j in hits])
 
     print(f"{len(new)} new listings, {len(hits)} matched filters")
