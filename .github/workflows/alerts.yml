@@ -25,6 +25,7 @@ jobs:
       - name: Check for new listings
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SHEET_WEBHOOK: ${{ secrets.SHEET_WEBHOOK }}
         run: python check.py
 
       - name: Save seen listings
